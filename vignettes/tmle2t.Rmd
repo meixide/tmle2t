@@ -1,0 +1,147 @@
+---
+title: "Getting started with tmle2t"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting started with tmle2t}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+`tmle2t` estimates the effects of treatment strategies in observational cohorts with two
+treatment time points and loss to follow-up, as in the emulation of a target trial. This
+vignette runs every estimator on simulated data with `learner_glm`, which is fast. In real
+analyses the recommended learner for a rare treatment is `learner_hapc_treat` with
+`g2_by_A1 = TRUE` and `cv = 5`, with glm and gam as sensitivity analyses (see "Choosing a
+learner" below).
+
+```{r}
+library(tmle2t)
+```
+
+## 1. Data layout
+
+One row per person, nodes in temporal order:
+
+```
+W (baseline) -> C2 -> A1 -> L2 (covariates at visit 2) -> C3 -> A2 -> Y
+```
+
+* `C2`, `C3`: 1 = still under follow-up at that visit.
+* `A1`, `A2`: treatment (0/1) at visits 2 and 3; NA allowed only after censoring.
+* `Y`: outcome at visit 3 in \[0, 1\]. A continuous outcome is rescaled to \[0, 1\] with its
+  range and the results are put back on the original scale with `rescale_summary()`.
+
+The simulated process has a rare treatment that depends on LDL cholesterol:
+
+```{r}
+set.seed(1)
+d <- simulate_rare_treatment(1500)
+W <- c("sex", "age", "ldl1", "x")
+L2 <- c("ldl2", "x2")
+head(d)
+c(started_V2 = mean(d$A1, na.rm = TRUE), censored_V3 = mean(d$C3 == 0))
+```
+
+## 2. Check positivity before choosing an estimand
+
+How likely is it that someone starts treatment, by LDL band? Rules that force treatment where
+the estimated probability is below a few per cent rest on extrapolation.
+
+```{r}
+s <- support_by_band(d, W, L2, "ldl1", "ldl2", cuts = c(130, 160, 190))
+format_support(s)
+```
+
+## 3. Dynamic threshold rules
+
+"Start treatment at the first visit with LDL ≥ θ and stay on it." Pure rules (`alpha = 0`)
+require treated people in every cell; realistic rules (`alpha > 0`) do not force treatment
+where it is estimated to be unrealistic, which changes the estimand but keeps it identified.
+
+```{r}
+thetas <- c(130, 160, 190)
+rules <- setNames(lapply(thetas, \(t) threshold_rule("ldl1", "ldl2", t, alpha = 0.05)),
+                  paste0("t", thetas))
+fit <- tmle_rules(d, W, L2, rules, learner = learner_glm, g2_by_A1 = TRUE)
+fit$summary
+contrast_rules(fit, c("t130", "t160"), reference = "t190")
+```
+
+Always look at the support diagnostics of each rule:
+
+```{r}
+sapply(fit$by_rule, \(r) c(followers = r$followers, g_trunc = r$g_trunc))
+```
+
+A working marginal structural model summarises the trend over θ (a projection: it does not
+identify anything that the rules themselves do not):
+
+```{r}
+msm_threshold(fit, names(rules), thetas)$coef
+```
+
+## 4. Incremental interventions on the odds (Kennedy 2019)
+
+Multiply by δ the odds of starting treatment among the eligible. No positivity is required, and
+`tau` is the effect per additional person treated.
+
+```{r}
+ip <- ipsi_odds(d, W, L2, elig1 = d$ldl1 >= 130, elig2 = d$ldl2 >= 130,
+                deltas = c(1, 2, 5), learner = learner_glm, g2_by_A1 = TRUE)
+ip$summary[, c("delta", "psi", "diff_natural", "diff_lower95", "diff_upper95",
+               "n_eff", "tau", "tau_lower95", "tau_upper95")]
+```
+
+## 5. Shifting a continuous treatment
+
+`mtp_shift()` uses another node order (`W -> A1 -> C2 -> L2 -> A2 -> C3 -> Y`) because a
+continuous exposure such as serum urate is measured at the visit. The intervention is any
+function `shift(a, h, delta)`; `delta = 0` is the natural course.
+
+```{r}
+set.seed(2)
+n <- 1200
+m <- data.frame(w1 = rnorm(n), w2 = rbinom(n, 1, .5))
+m$A1 <- 5 + 0.5 * m$w1 + rnorm(n)
+m$C2 <- rbinom(n, 1, plogis(2 + 0.2 * m$w1))
+m$l2 <- 0.3 * m$A1 + rnorm(n)
+m$A2 <- 0.6 * m$A1 + 0.3 * m$l2 + rnorm(n)
+m$C3 <- m$C2 * rbinom(n, 1, plogis(2 - 0.1 * m$A1))
+m$Y <- plogis(-2 + 0.2 * m$A1 + 0.3 * m$A2 + 0.2 * m$w1 + rnorm(n, 0, .3))
+m$l2[m$C2 == 0] <- NA; m$A2[m$C2 == 0] <- NA; m$Y[m$C3 == 0] <- NA
+
+lower_above_5 <- function(a, h, delta) ifelse(a >= 5, a - delta, a)
+mt <- mtp_shift(m, c("w1", "w2"), "l2", lower_above_5, deltas = c(0, 0.5),
+                learner = learner_glm,
+                features = function(X, delta) { X$above5 <- as.numeric(X$A1 >= 5); X })
+mt$summary[, c("delta", "psi", "diff_natural", "diff_lower95", "diff_upper95", "n_eff")]
+```
+
+## 6. Choosing a learner
+
+| Situation | Learner | Options |
+|---|---|---|
+| Main analysis, rare treatment | `learner_hapc_treat` | `g2_by_A1 = TRUE`, `cv = 5` |
+| Sensitivity | `learner_glm`, `learner_gam` | same `cv` |
+| Effect modification by treatment arm | `learner_stratified` | `base = learner_hapc` |
+| Not recommended with rare treatment | `learner_hapc` | it shrinks the treatment coefficient |
+
+A signal that appears with only one learner belongs to the learner. `learner_diagnostics()`
+shows whether each learner lets the treatment count in g and Q, and `fit_log()` whether any
+lambda sits on an edge of its grid.
+
+```{r}
+learner_diagnostics(d, W, L2, learners = list(glm = learner_glm))
+```
+
+## 7. What the estimates mean
+
+* Never hazard ratios: the estimands are risks, means, their differences and τ.
+* A confidence interval that includes 0 means that no difference is detected, not that there
+  is no effect.
+* Run a negative-control outcome with the same configuration before interpreting an effect.
+* The Spanish function names of version 1.0.x still work (`?tmle2t_es`).

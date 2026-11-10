@@ -1,0 +1,4 @@
+^\.claude$
+^tests/testthat/fixtures/.*\.rds$
+^tests/testthat/testthat-problems\.rds$
+^README\.md$
