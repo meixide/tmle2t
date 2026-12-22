@@ -1,3 +1,11 @@
+## A GLM-only installation needs no compiled or remote packages. Check outside
+## tryCatch so that an absent HAPC dependency cannot return a constant prediction.
+.check_hapc <- function() {
+  if (!requireNamespace("hapc", quietly = TRUE) || !requireNamespace("glmnet", quietly = TRUE) ||
+      utils::packageVersion("hapc") < "2.7.1.9000")
+    stop("Install hapc >= 2.7.1.9000 and glmnet, or specify learner = learner_glm.")
+}
+
 ## Learners: learner(X, Y, nuevos, ...) ajusta P(Y = 1 | X) con Y en [0, 1] (etiquetas blandas
 ## permitidas) y devuelve una lista de predicciones, una por cada matriz de `nuevos`. Así cada
 ## regresión se ajusta UNA vez y predice bajo varias intervenciones a la vez. Los que aceptan
@@ -62,6 +70,7 @@ learner_glm <- function(X, Y, newdata) {   # para validar contra ltmle(SL.librar
 learner_hapc <- function(X, Y, newdata, max_degree = 2L, npc_pot = 0.7, nfolds = 5L,
                          log_lambda_min = -8, log_lambda_max = -1, grid_length = 15L,
                          extend_grid = 3L, label = "", etiqueta = label) {
+  .check_hapc()
   nuevos <- newdata
   X <- as.matrix(X); storage.mode(X) <- "double"
   cons <- apply(X, 2, \(x) length(unique(x)) <= 1)        # columnas constantes fuera
@@ -167,6 +176,7 @@ learner_gam <- function(X, Y, newdata, k = 5L, treat = "^A[0-9]+$", modif = "ldl
 learner_hapc_trat <- function(X, Y, nuevos, trat = "^A[0-9]+$", pen_trat = 0, lineal = NULL, max_degree = 2L, npc_pot = 0.7,
                               nfolds = 5L, log_lambda_min = -8, log_lambda_max = -1,
                               grid_length = 15L, extend_grid = 3L, label = "", etiqueta = label) {
+  .check_hapc()
   X <- as.matrix(X); storage.mode(X) <- "double"
   cons <- apply(X, 2, \(x) length(unique(x)) <= 1)
   X <- X[, !cons, drop = FALSE]; rownames(X) <- NULL

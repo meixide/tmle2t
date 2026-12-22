@@ -1,5 +1,6 @@
 ## English API (tmle2t >= 1.1.0). The estimators are implemented once, in the original
-## Spanish functions; the English functions call them and translate argument and output
+## Spanish functions for two decisions. The new one-decision path is in one_time.R.
+## For two decisions the English functions translate argument and output
 ## names. The Spanish names remain exported as aliases (see ?tmle2t_es) so that existing
 ## analysis scripts keep working unchanged. Numerical results are identical by construction
 ## (tests/testthat/test-english.R).
@@ -164,12 +165,12 @@ msm_threshold <- function(fit, rules, theta, h = rep(1, length(theta)), center =
   out
 }
 
-#' Incremental propensity score intervention on the odds (Kennedy 2019), two time points
+#' Incremental propensity score intervention on the odds (Kennedy 2019)
 #'
 #' At each visit, people who are eligible (`elig1`, `elig2`) have their odds of starting
 #' treatment multiplied by `delta`; the rest follow their natural course, and censoring is
 #' intervened on. With `elig = TRUE` for everybody this is the intervention of Kennedy (2019).
-#' The weights are bounded by `delta` per visit, so no positivity of treatment is required.
+#' Treatment ratios are bounded by `max(delta, 1/delta)` per visit. Follow-up still needs support.
 #' One-step estimator with the efficient influence function, including the term due to the
 #' intervention depending on the propensity score; with `delta = 1` it reduces to AIPW with
 #' IPCW.
@@ -180,10 +181,23 @@ msm_threshold <- function(fit, rules, theta, h = rep(1, length(theta)), center =
 #' @inheritParams tmle_rules
 #' @param elig1,elig2 logical vectors of length n: eligible at visit 1 (to start at visit 2) and
 #'   at visit 2 (to start at visit 3; NA = not eligible).
-#' @param deltas odds multipliers, all >= 1 and including 1 (natural course).
+#' @param deltas odds multipliers, including 1 (natural course). Positive for one decision, >= 1 for two.
 #' @param c_min lower bound of the probabilities of remaining under follow-up.
+#' @param one_time Set TRUE for a single treatment decision. Supply W, A1, optional
+#'   C2 (1 if followed, assumed 1 if omitted) and Y in `[0,1]` if observed. Omit L2
+#'   and second-decision arguments. All are eligible by default.
+#' @param censoring In single-decision mode, `"before"` for W -> C2 -> A1 -> Y (A1 and
+#'   Y jointly observed when C2 = 1), or `"after"` for W -> A1 -> C2 -> Y (A1 complete).
+#'   The default is before for IPSI and after for MTP. Assume conditional independent
+#'   censoring and positive follow-up probability given the variables preceding C2.
+#' @param support_only In single-decision mode, omit outcome fitting and return
+#'   weight and intervention diagnostics without using Y.
 #' @param per_treated if TRUE, estimate \eqn{T(\delta)} and \eqn{\tau}.
-#' @return A list with
+#' @return With `one_time = TRUE`, `summary` gives the plug-in population `probability`,
+#'   its change, weight diagnostics and, unless `support_only`, the mean and paired
+#'   contrast with pointwise intervals. `treated` is the one-step estimate when
+#'   `per_treated` is requested. `by_delta` contains individual ratios, weights and
+#'   (for estimation) influence curves. `folds` gives the split. For two decisions:
 #'   * `summary`: one row per delta with `psi`, `se`, `lower95`, `upper95`, `plugin`, the
 #'     difference with the natural course (`diff_natural`, `se_diff`, `diff_lower95`,
 #'     `diff_upper95`), weight diagnostics (`max_weight`, `n_eff`), the probability of starting
@@ -194,21 +208,36 @@ msm_threshold <- function(fit, rules, theta, h = rep(1, length(theta)), center =
 #' @references Kennedy EH (2019). Nonparametric causal effects based on incremental propensity
 #'   score interventions. JASA 114(526), 645-656.
 #' @examples
+#' set.seed(9)
+#' x <- rnorm(300)
+#' a <- rbinom(300, 1, plogis(x))
+#' d <- data.frame(x, A1 = a, Y = plogis(x + a + rnorm(300)))
+#' ipsi_odds(d, "x", one_time = TRUE, censoring = "after", deltas = c(.5, 1, 2),
+#'           learner = learner_glm, cv = 3)$summary
 #' d <- simulate_rare_treatment(800)
 #' fit <- ipsi_odds(d, W = c("sex", "age", "ldl1", "x"), L2 = c("ldl2", "x2"),
 #'                  elig1 = d$ldl1 >= 130, elig2 = d$ldl2 >= 130, deltas = c(1, 2, 5),
 #'                  learner = learner_glm)
 #' fit$summary[, c("delta", "psi", "diff_natural", "diff_lower95", "diff_upper95", "tau")]
 #' @export
-ipsi_odds <- function(data, W, L2, elig1, elig2, deltas = c(1, 2, 5), learner = learner_hapc,
+ipsi_odds <- function(data, W, L2 = NULL, elig1 = NULL, elig2 = NULL, deltas = c(1, 2, 5), learner = learner_hapc,
                       c_min = 0.01, per_treated = TRUE, g2_by_A1 = FALSE,
-                      cv = 1L, folds = NULL, seed_cv = 1L) {
+                      cv = 1L, folds = NULL, seed_cv = 1L, one_time = FALSE,
+                      censoring = c("before", "after"), support_only = FALSE) {
+  if (one_time) {
+    if (length(L2) || !is.null(elig2) || g2_by_A1) stop("Omit L2, elig2 and g2_by_A1 for one_time")
+    x <- .point_data(data, W, deltas, 1, learner, cv, folds, seed_cv, c_min,
+                     match.arg(censoring), support_only)
+    return(.point_ipsi(x, deltas, elig1, per_treated, support_only))
+  }
+  if (support_only || !missing(censoring)) stop("support_only and censoring require one_time = TRUE")
+  if (is.null(elig1) || is.null(elig2)) stop("Supply both eligibility vectors for two decisions")
   .en(ipsi_2t(data, W, L2, elig1, elig2, deltas = deltas, learner = learner, c_min = c_min,
               por_tratado = per_treated, g2_por_A1 = g2_by_A1, cv = cv, folds = folds,
               semilla_cv = seed_cv))
 }
 
-#' Modified treatment policy with a continuous treatment, two time points
+#' Modified treatment policy with a continuous treatment
 #'
 #' One-step estimator with the efficient influence function (Díaz et al. 2023) for an
 #' intervention that shifts the natural value of a continuous treatment,
@@ -218,6 +247,7 @@ ipsi_odds <- function(data, W, L2, elig1, elig2, deltas = c(1, 2, 5), learner = 
 #' estimated by classification (stacking observed and shifted rows), which needs neither the
 #' inverse of `d` nor its Jacobian and works for shifts with thresholds.
 #' @inheritParams tmle_rules
+#' @inheritParams ipsi_odds
 #' @param data data.frame with `W`, `A1` (always observed), `C2`, `L2` and `A2` (when `C2 = 1`),
 #'   `C3` and `Y` in \[0, 1\] (when `C3 = 1`).
 #' @param shift `function(a, h, delta)` returning the intervened value; the identity when
@@ -227,15 +257,31 @@ ipsi_odds <- function(data, W, L2, elig1, elig2, deltas = c(1, 2, 5), learner = 
 #'   observed and shifted rows (e.g. threshold indicators); `delta = NULL` in the outcome and
 #'   censoring regressions.
 #' @param c_min lower bound of the probabilities of remaining under follow-up.
-#' @return list with `summary` (one row per delta: `psi`, `se`, CI, `diff_natural` with its
+#' @return For one decision, as in [ipsi_odds()] with the fraction `shifted` and
+#'   `mean_shift` among observed exposures in place of treatment probabilities.
+#'   For two decisions, list with `summary` (one row per delta: `psi`, `se`, CI, `diff_natural` with its
 #'   CI, `plugin`, `max_weight`, `n_eff`, `mean_r1`, `mean_r2`, `shifted_V1`, `shifted_V2`),
 #'   `by_delta` and `folds`.
 #' @references Díaz I, Williams N, Hoffman KL, Schenck EJ (2023). Nonparametric causal effects
 #'   based on longitudinal modified treatment policies. JASA 118(542), 846-857.
+#' @examples
+#' set.seed(3)
+#' d <- data.frame(x = rnorm(300), A1 = rexp(300))
+#' down <- function(a, h, delta) ifelse(a > delta, a - delta, a)
+#' mtp_shift(d, "x", shift = down, deltas = c(0, .1), learner = learner_glm,
+#'           cv = 3, one_time = TRUE, support_only = TRUE)$summary
 #' @export
-mtp_shift <- function(data, W, L2, shift, deltas = c(0, 0.5, 1), learner = learner_hapc,
+mtp_shift <- function(data, W, L2 = NULL, shift, deltas = c(0, 0.5, 1), learner = learner_hapc,
                       features = function(X, delta) X, c_min = 0.01,
-                      cv = 1L, folds = NULL, seed_cv = 1L) {
+                      cv = 1L, folds = NULL, seed_cv = 1L, one_time = FALSE,
+                      censoring = c("after", "before"), support_only = FALSE) {
+  if (one_time) {
+    if (length(L2)) stop("Omit L2 for one_time")
+    x <- .point_data(data, W, deltas, 0, learner, cv, folds, seed_cv, c_min,
+                     match.arg(censoring), support_only, features)
+    return(.point_mtp(x, deltas, shift, support_only))
+  }
+  if (support_only || !missing(censoring)) stop("support_only and censoring require one_time = TRUE")
   .en(mtp_2t(data, W, L2, desplazar = shift, deltas = deltas, learner = learner, rasgos = features,
              c_min = c_min, cv = cv, folds = folds, semilla_cv = seed_cv))
 }

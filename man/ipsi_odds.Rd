@@ -2,14 +2,14 @@
 % Please edit documentation in R/english.R
 \name{ipsi_odds}
 \alias{ipsi_odds}
-\title{Incremental propensity score intervention on the odds (Kennedy 2019), two time points}
+\title{Incremental propensity score intervention on the odds (Kennedy 2019)}
 \usage{
 ipsi_odds(
   data,
   W,
-  L2,
-  elig1,
-  elig2,
+  L2 = NULL,
+  elig1 = NULL,
+  elig2 = NULL,
   deltas = c(1, 2, 5),
   learner = learner_hapc,
   c_min = 0.01,
@@ -17,7 +17,10 @@ ipsi_odds(
   g2_by_A1 = FALSE,
   cv = 1L,
   folds = NULL,
-  seed_cv = 1L
+  seed_cv = 1L,
+  one_time = FALSE,
+  censoring = c("before", "after"),
+  support_only = FALSE
 )
 }
 \arguments{
@@ -30,7 +33,7 @@ ipsi_odds(
 \item{elig1, elig2}{logical vectors of length n: eligible at visit 1 (to start at visit 2) and
 at visit 2 (to start at visit 3; NA = not eligible).}
 
-\item{deltas}{odds multipliers, all >= 1 and including 1 (natural course).}
+\item{deltas}{odds multipliers, including 1 (natural course). Positive for one decision, >= 1 for two.}
 
 \item{learner}{a learner, see \link{learners}.}
 
@@ -47,9 +50,25 @@ Recommended with rare treatments.}
 \item{folds}{given folds (integer vector, one per person); overrides \code{cv}.}
 
 \item{seed_cv}{seed of \code{\link[=make_folds]{make_folds()}}.}
+
+\item{one_time}{Set TRUE for a single treatment decision. Supply W, A1, optional
+C2 (1 if followed, assumed 1 if omitted) and Y in \verb{[0,1]} if observed. Omit L2
+and second-decision arguments. All are eligible by default.}
+
+\item{censoring}{In single-decision mode, \code{"before"} for W -> C2 -> A1 -> Y (A1 and
+Y jointly observed when C2 = 1), or \code{"after"} for W -> A1 -> C2 -> Y (A1 complete).
+The default is before for IPSI and after for MTP. Assume conditional independent
+censoring and positive follow-up probability given the variables preceding C2.}
+
+\item{support_only}{In single-decision mode, omit outcome fitting and return
+weight and intervention diagnostics without using Y.}
 }
 \value{
-A list with
+With \code{one_time = TRUE}, \code{summary} gives the plug-in population \code{probability},
+its change, weight diagnostics and, unless \code{support_only}, the mean and paired
+contrast with pointwise intervals. \code{treated} is the one-step estimate when
+\code{per_treated} is requested. \code{by_delta} contains individual ratios, weights and
+(for estimation) influence curves. \code{folds} gives the split. For two decisions:
 \itemize{
 \item \code{summary}: one row per delta with \code{psi}, \code{se}, \code{lower95}, \code{upper95}, \code{plugin}, the
 difference with the natural course (\code{diff_natural}, \code{se_diff}, \code{diff_lower95},
@@ -64,7 +83,7 @@ under the intervention among the eligible (\code{start_V2}, \code{start_V3}), \c
 At each visit, people who are eligible (\code{elig1}, \code{elig2}) have their odds of starting
 treatment multiplied by \code{delta}; the rest follow their natural course, and censoring is
 intervened on. With \code{elig = TRUE} for everybody this is the intervention of Kennedy (2019).
-The weights are bounded by \code{delta} per visit, so no positivity of treatment is required.
+Treatment ratios are bounded by \code{max(delta, 1/delta)} per visit. Follow-up still needs support.
 One-step estimator with the efficient influence function, including the term due to the
 intervention depending on the propensity score; with \code{delta = 1} it reduces to AIPW with
 IPCW.
@@ -75,6 +94,12 @@ treatment at visit 3 under the intervention, and the effect per additional perso
 \eqn{\tau = [\psi(\delta) - \psi(1)] / [T(\delta) - T(1)]}.
 }
 \examples{
+set.seed(9)
+x <- rnorm(300)
+a <- rbinom(300, 1, plogis(x))
+d <- data.frame(x, A1 = a, Y = plogis(x + a + rnorm(300)))
+ipsi_odds(d, "x", one_time = TRUE, censoring = "after", deltas = c(.5, 1, 2),
+          learner = learner_glm, cv = 3)$summary
 d <- simulate_rare_treatment(800)
 fit <- ipsi_odds(d, W = c("sex", "age", "ldl1", "x"), L2 = c("ldl2", "x2"),
                  elig1 = d$ldl1 >= 130, elig2 = d$ldl2 >= 130, deltas = c(1, 2, 5),

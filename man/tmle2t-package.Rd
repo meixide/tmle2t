@@ -6,7 +6,7 @@
 \alias{tmle2t-package}
 \title{tmle2t: two-time-point longitudinal causal estimators with cross-fitting}
 \description{
-Estimators of the effects of treatment strategies at two time points with censoring, for
+Estimators of the effects of treatment strategies at one or two time points with censoring, for
 target trial emulation with observational cohorts: LTMLE of static-threshold and realistic
 dynamic rules (\code{\link[=tmle_rules]{tmle_rules()}}, \code{\link[=threshold_rule]{threshold_rule()}}) with a working MSM over the threshold
 (\code{\link[=msm_threshold]{msm_threshold()}}); incremental propensity score interventions on the odds, with the effect
@@ -17,6 +17,7 @@ unpenalised treatment, stratified). Cross-fitting with \code{cv}, diagnostics (\
 (\code{\link[=simulate_rare_treatment]{simulate_rare_treatment()}}, \code{\link[=truth_rules]{truth_rules()}}).
 }
 \details{
+Use \code{\link[=placa_reloj]{placa_reloj()}} for a baseline plaque odds contrast with a follow-up clock.
 Start with \code{vignette("tmle2t")}. Simulation checks: \code{\link[=simulate_rare_treatment]{simulate_rare_treatment()}}, \code{\link[=truth_rules]{truth_rules()}} and the tests.
 The Spanish names of version 1.0.x remain available, see \link{tmle2t_es}.
 }
@@ -29,7 +30,7 @@ Useful links:
 
 }
 \author{
-\strong{Maintainer}: Carlos Garc<U+00ED>a-Meixide \email{carlos.garcia@icmat.es}
+\strong{Maintainer}: Carlos García-Meixide \email{carlos.garcia@icmat.es}
 
 }
 \keyword{internal}

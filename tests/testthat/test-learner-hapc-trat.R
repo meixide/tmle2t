@@ -2,6 +2,8 @@
 ## implementation (inside tmle2t, using hapc internals) gave.
 
 test_that("learner_hapc_trat = version 1.0.1 (bit for bit)", {
+  skip_if_not_installed("hapc", "2.7.1.9000")
+  skip_if_not_installed("glmnet")
   skip_if_not(exists(".hapc_kernel_basis", asNamespace("hapc")), "hapc internals not available")
   e <- new.env(parent = asNamespace("tmle2t"))
   sys.source(test_path("fixtures", "learner_hapc_trat_v1.R"), envir = e)

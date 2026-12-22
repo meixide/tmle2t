@@ -1,9 +1,9 @@
 Package: tmle2t
 Type: Package
 Title: Two-Time-Point Longitudinal Causal Estimators with Cross-Fitting
-Version: 1.1.0
+Version: 1.2.1
 Authors@R: person("Carlos", "García-Meixide", email = "carlos.garcia@icmat.es", role = c("aut", "cre"))
-Description: Estimators for target trial emulation with two treatment time points and
+Description: Estimators for target trial emulation with one or two treatment time points and
     censoring (nodes W, C2, A1, L2, C3, A2, Y): longitudinal TMLE of static-threshold and
     realistic dynamic rules with a working marginal structural model over the threshold;
     incremental propensity score interventions on the odds (Kennedy 2019) with the effect per
@@ -14,8 +14,8 @@ Description: Estimators for target trial emulation with two treatment time point
 License: MIT + file LICENSE
 Encoding: UTF-8
 Depends: R (>= 4.1.0)
-Imports: stats, utils, glmnet, hapc (>= 2.7.1.9000)
-Suggests: mgcv, ggplot2, scales, ragg, svglite, testthat (>= 3.0.0), ltmle, knitr, rmarkdown
+Imports: stats, utils
+Suggests: glmnet, hapc (>= 2.7.1.9000), mgcv, ggplot2, scales, ragg, svglite, testthat (>= 3.0.0), ltmle, knitr, rmarkdown
 VignetteBuilder: knitr
 URL: https://github.com/meixide/tmle2t
 BugReports: https://github.com/meixide/tmle2t/issues

@@ -2,12 +2,12 @@
 % Please edit documentation in R/english.R
 \name{mtp_shift}
 \alias{mtp_shift}
-\title{Modified treatment policy with a continuous treatment, two time points}
+\title{Modified treatment policy with a continuous treatment}
 \usage{
 mtp_shift(
   data,
   W,
-  L2,
+  L2 = NULL,
   shift,
   deltas = c(0, 0.5, 1),
   learner = learner_hapc,
@@ -15,7 +15,10 @@ mtp_shift(
   c_min = 0.01,
   cv = 1L,
   folds = NULL,
-  seed_cv = 1L
+  seed_cv = 1L,
+  one_time = FALSE,
+  censoring = c("after", "before"),
+  support_only = FALSE
 )
 }
 \arguments{
@@ -42,9 +45,23 @@ censoring regressions.}
 \item{folds}{given folds (integer vector, one per person); overrides \code{cv}.}
 
 \item{seed_cv}{seed of \code{\link[=make_folds]{make_folds()}}.}
+
+\item{one_time}{Set TRUE for a single treatment decision. Supply W, A1, optional
+C2 (1 if followed, assumed 1 if omitted) and Y in \verb{[0,1]} if observed. Omit L2
+and second-decision arguments. All are eligible by default.}
+
+\item{censoring}{In single-decision mode, \code{"before"} for W -> C2 -> A1 -> Y (A1 and
+Y jointly observed when C2 = 1), or \code{"after"} for W -> A1 -> C2 -> Y (A1 complete).
+The default is before for IPSI and after for MTP. Assume conditional independent
+censoring and positive follow-up probability given the variables preceding C2.}
+
+\item{support_only}{In single-decision mode, omit outcome fitting and return
+weight and intervention diagnostics without using Y.}
 }
 \value{
-list with \code{summary} (one row per delta: \code{psi}, \code{se}, CI, \code{diff_natural} with its
+For one decision, as in \code{\link[=ipsi_odds]{ipsi_odds()}} with the fraction \code{shifted} and
+\code{mean_shift} among observed exposures in place of treatment probabilities.
+For two decisions, list with \code{summary} (one row per delta: \code{psi}, \code{se}, CI, \code{diff_natural} with its
 CI, \code{plugin}, \code{max_weight}, \code{n_eff}, \code{mean_r1}, \code{mean_r2}, \code{shifted_V1}, \code{shifted_V2}),
 \code{by_delta} and \code{folds}.
 }
@@ -56,6 +73,13 @@ differs from \code{\link[=tmle_rules]{tmle_rules()}}: the treatment is measured 
 the person attends the next one, \code{W -> A1 -> C2 -> L2 -> A2 -> C3 -> Y}. Density ratios are
 estimated by classification (stacking observed and shifted rows), which needs neither the
 inverse of \code{d} nor its Jacobian and works for shifts with thresholds.
+}
+\examples{
+set.seed(3)
+d <- data.frame(x = rnorm(300), A1 = rexp(300))
+down <- function(a, h, delta) ifelse(a > delta, a - delta, a)
+mtp_shift(d, "x", shift = down, deltas = c(0, .1), learner = learner_glm,
+          cv = 3, one_time = TRUE, support_only = TRUE)$summary
 }
 \references{
 Díaz I, Williams N, Hoffman KL, Schenck EJ (2023). Nonparametric causal effects

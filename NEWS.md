@@ -1,3 +1,18 @@
+# tmle2t 1.2.1 (2026-12-22)
+
+* Export `placa_reloj()` for long data with baseline plaque and two clock
+  measurements. It adds the baseline clock to the adjustment set and returns
+  a single contrast with its paired 95% confidence interval.
+* The GLM workflow needs only R 4.1 or later.
+
+# tmle2t 1.2.0 (2026-12-21)
+
+* Single-decision one-step estimators via `one_time = TRUE` in `ipsi_odds()`
+  and `mtp_shift()`. Supports censoring before or after exposure, diagnostics
+  without an outcome, and finite positive odds multipliers on either side of 1.
+* GLM-only installations need just R. Optional HAPC learners check for hapc and
+  glmnet at use. Two-decision defaults and the historical Spanish API are unchanged.
+
 # tmle2t 1.1.0 (2026-11-09)
 
 * **English API.** New exported functions, documented in English: `tmle_rules()`,

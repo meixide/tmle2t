@@ -11,9 +11,10 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 ```
 
-`tmle2t` estimates the effects of treatment strategies in observational cohorts with two
-treatment time points and loss to follow-up, as in the emulation of a target trial. This
-vignette runs every estimator on simulated data with `learner_glm`, which is fast. In real
+`tmle2t` supports one or two treatment decisions and loss to follow-up. For a single
+decision see `?ipsi_odds` and `?mtp_shift`. The long-format plaque and clock example
+is available via `example(placa_reloj)` after loading the package. This vignette
+focuses on two decisions using simulated data and `learner_glm`. In real
 analyses the recommended learner for a rare treatment is `learner_hapc_treat` with
 `g2_by_A1 = TRUE` and `cv = 5`, with glm and gam as sensitivity analyses (see "Choosing a
 learner" below).
@@ -86,8 +87,9 @@ msm_threshold(fit, names(rules), thetas)$coef
 
 ## 4. Incremental interventions on the odds (Kennedy 2019)
 
-Multiply by δ the odds of starting treatment among the eligible. No positivity is required, and
-`tau` is the effect per additional person treated.
+Multiply the odds of starting treatment among eligible people by δ. The shift preserves
+treatment support. Positive follow-up probabilities are still required. `tau` is the
+effect per additional person treated.
 
 ```{r}
 ip <- ipsi_odds(d, W, L2, elig1 = d$ldl1 >= 130, elig2 = d$ldl2 >= 130,
